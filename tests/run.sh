@@ -82,6 +82,37 @@ printf '[{"content":"a","status":"completed"},{"content":"b","status":"pending"}
 out=$(render "${payload/\"s1\"/\"s2\"}")
 contains "reads TodoWrite lists" "$out" "Tasks 1 left · 1/2"
 
+echo "Context"
+# 361K tokens en un modelo de 1M: con la ventana de 400K por defecto compacta en ~367K
+proj="$work/proj"; mkdir -p "$proj/.claude"
+ctx='{"version":"2.1.334","model":{"id":"claude-opus-5-5[1m]","display_name":"Opus 5.5"},"workspace":{"current_dir":"'$proj'","project_dir":"'$proj'"},"context_window":{"total_input_tokens":361000,"context_window_size":1000000,"used_percentage":36}}'
+out=$(render "$ctx")
+contains "counts up to the default 400K window" "$out" "98% 󰡍 367k"
+out=$(render "${ctx/2.1.334/2.1.300}")
+contains "before 2.1.334 the window is the whole model" "$out" "37% 󰡍 967k"
+out=$(render "$ctx" CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M)
+contains "reads CLAUDE_CODE_AUTO_COMPACT_WINDOW" "$out" "37% 󰡍 967k"
+out=$(render "$ctx" CLAUDE_CODE_AUTO_COMPACT_WINDOW=nope)
+contains "ignores an invalid window" "$out" "98% 󰡍 367k"
+printf '{\n  "autoCompactWindow": 500000,\n  "modelSettings": {\n    "claude-opus-5-5": {\n      "autoCompactWindow": 1000000\n    }\n  }\n}\n' > "$work/claude/settings.json"
+out=$(render "$ctx")
+contains "reads the window /autocompact saves for the model" "$out" "37% 󰡍 967k"
+out=$(render "${ctx/claude-opus-5-5/claude-sonnet-5-5}")
+contains "falls back to autoCompactWindow" "$out" "77% 󰡍 467k"
+printf '{"autoCompactWindow":"300k"}' > "$proj/.claude/settings.local.json"
+out=$(render "${ctx/claude-opus-5-5/claude-sonnet-5-5}")
+contains "project settings beat user settings" "$out" "135% 󰡍 267k"
+rm -f "$work/claude/settings.json" "$proj/.claude/settings.local.json"
+out=$(render '{"model":{"id":"claude-sonnet-4-6"},"context_window":{"total_input_tokens":100000,"context_window_size":200000}}')
+contains "200K models compact at ~167K" "$out" "60% 󰡍 167k"
+out=$(render "$ctx" CLAUDE_STATUSLINE_CONTEXT=window)
+contains "window mode keeps used_percentage" "$out" "36%"
+absent "window mode hides the compaction point" "$out" "367k"
+out=$(render "$ctx" CLAUDE_STATUSLINE_ICONS=none)
+contains "arrow without a Nerd Font" "$out" "98% → 367k"
+out=$(render "$payload")
+absent "no window size, no compaction point" "$out" "󰡍"
+
 echo "Install"
 # install <carpeta> [flags]: instala desde este checkout, sin preguntas
 install() {
@@ -103,6 +134,12 @@ install "$dir"
 dir="$work/i3"; mkdir -p "$dir"
 install "$dir" --no-task-tools
 [ "$(setting "$dir/settings.json" '"env" in d')" = False ] && pass "--no-task-tools leaves env alone" || fail "--no-task-tools leaves env alone"
+
+dir="$work/i6"; mkdir -p "$dir"
+install "$dir" --context window
+grep -qx 'context=window' "$dir/statusline.conf" && pass "--context is saved to statusline.conf" || fail "--context is saved to statusline.conf" "$(cat "$work/install.log")"
+install "$dir" --context nope; rc=$?
+[ "$rc" -eq 1 ] && pass "rejects an invalid --context" || fail "rejects an invalid --context" "exit $rc"
 
 dir="$work/i4"; mkdir -p "$dir"; printf '{"statusLine":{"type":"command","command":"other.sh"}}' > "$dir/settings.json"
 install "$dir"; rc=$?
