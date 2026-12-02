@@ -13,7 +13,7 @@ A Powerlevel10k-style statusline for [Claude Code](https://code.claude.com): rou
 | 1 | PR | Open pull request of the branch: `✔` approved, `●` pending, `✘` changes requested, `✎` draft. |
 | 1 | `/rename` | Reminder to name the session. It disappears once you run `/rename`. |
 | 1 | Model · Effort | Model of the session, colored by family, and the reasoning effort. `󱐋` marks fast mode. |
-| 2 | Context | Context used up to the auto-compact point. Next to the percentage, `󰾹` shows tokens used out of that point (for example, `98% 󰾹 361k/367k`). With `--context window`, the share of the whole context window. |
+| 2 | Context | Context used up to the auto-compact point. Next to the percentage, it shows tokens used out of that point (for example, `98% 361k/367k`). With `--context window`, the share of the whole context window. |
 | 2 | Today | 5-hour usage limit and time until it resets. |
 | 2 | Week | 7-day usage limit and time until it resets. |
 | 3 | Time | Session duration. |
