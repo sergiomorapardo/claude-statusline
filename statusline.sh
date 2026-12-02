@@ -5,31 +5,32 @@ input=$(cat)
 # CLAUDE_STATUSLINE_<CLAVE> tienen prioridad y lo que falte sale del preset. El archivo nunca se ejecuta:
 # solo se leen claves conocidas con letras, números y comas
 conf="${CLAUDE_STATUSLINE_CONFIG:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline.conf}"
-cfg_preset=""; cfg_icons=""; cfg_style=""; cfg_layout=""; cfg_segments=""; cfg_bar=""; cfg_colors=""; cfg_gap=""
+cfg_preset=""; cfg_icons=""; cfg_style=""; cfg_layout=""; cfg_segments=""; cfg_bar=""; cfg_colors=""; cfg_gap=""; cfg_context=""
 if [ -f "$conf" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do
     case "$key" in
-      preset|icons|style|layout|segments|bar|colors|gap)
+      preset|icons|style|layout|segments|bar|colors|gap|context)
         value=$(printf '%s' "$value" | tr -cd 'a-z0-9,'); eval "cfg_$key=\$value" ;;
     esac
   done < "$conf"
 fi
-for key in preset icons style layout segments bar colors gap; do
+for key in preset icons style layout segments bar colors gap context; do
   eval "value=\${CLAUDE_STATUSLINE_$(echo "$key" | tr '[:lower:]' '[:upper:]'):-}"
   [ -n "$value" ] && value=$(printf '%s' "$value" | tr -cd 'a-z0-9,') && eval "cfg_$key=\$value"
 done
 all_segments="project,rename,branch,pr,model,effort,context,today,week,time,tasks,lines,cost,cache"
 case "$cfg_preset" in
-  classic) defaults="nerd flat compact project,model,context,today,week shade vivid none" ;;
-  *)       defaults="nerd round full $all_segments shade vivid line" ;;
+  classic) defaults="nerd flat compact project,model,context,today,week shade vivid none compact" ;;
+  *)       defaults="nerd round full $all_segments shade vivid line compact" ;;
 esac
-read -r d_icons d_style d_layout d_segments d_bar d_colors d_gap <<< "$defaults"
+read -r d_icons d_style d_layout d_segments d_bar d_colors d_gap d_context <<< "$defaults"
 case "$cfg_icons"  in nerd|none) ;; *) cfg_icons=$d_icons ;; esac
 case "$cfg_style"  in round|angled|flat) ;; *) cfg_style=$d_style ;; esac
 case "$cfg_layout" in full|compact) ;; *) cfg_layout=$d_layout ;; esac
 case "$cfg_bar"    in shade|line|block|none) ;; *) cfg_bar=$d_bar ;; esac
 case "$cfg_colors" in vivid|soft) ;; *) cfg_colors=$d_colors ;; esac
 case "$cfg_gap"    in line|none) ;; *) cfg_gap=$d_gap ;; esac
+case "$cfg_context" in compact|window) ;; *) cfg_context=$d_context ;; esac
 [ -z "$cfg_segments" ] && cfg_segments=$d_segments
 [ "$cfg_segments" = all ] && cfg_segments=$all_segments
 # sin Nerd Font no hay puntas de powerline
@@ -85,6 +86,88 @@ model="${model% (*context)}"
 model="${model% (*tokens)}"
 case "$model_raw" in *1M*|*1m*) model="${model} - 1M";; esac
 ctx_pct=$(round "$(nested2 context_window used_percentage)")
+
+# punto de compactación. used_percentage se mide contra la ventana completa del modelo, pero el autocompact
+# salta antes: unos 33K tokens bajo la ventana de autocompact. Esa ventana sale, en orden, de
+# CLAUDE_CODE_AUTO_COMPACT_WINDOW, de modelSettings.<modelo>.autoCompactWindow (lo que guarda /autocompact),
+# de autoCompactWindow en los settings y, si no hay nada, del valor por defecto: 400K en los modelos de 1M
+# desde Claude Code 2.1.334 y la ventana del modelo en el resto. El flag --autocompact no llega al statusline
+ctx_size=$(nested2 context_window context_window_size)
+ctx_tokens=$(nested2 context_window total_input_tokens)
+compact_at=""
+# tokens de una ventana: 200000, 500k o 1M; en los settings, 100 a 1000 son miles. Se ajusta a 100K–1M
+window_tokens() {
+  local v
+  v=$(printf '%s' "$1" | tr -d '" ' | tr 'KM' 'km')
+  case "$v" in
+    ""|[km]*|*[!0-9km]*|*[km]*[0-9km]*) return ;;
+    *k) v=$(( ${v%k} * 1000 )) ;;
+    *m) v=$(( ${v%m} * 1000000 )) ;;
+    *) [ "$2" = settings ] && [ "$v" -ge 100 ] && [ "$v" -le 1000 ] && v=$((v * 1000)) ;;
+  esac
+  [ "$v" -lt 100000 ] && v=100000
+  [ "$v" -gt 1000000 ] && v=1000000
+  echo "$v"
+}
+# settings de mayor a menor prioridad: managed, local y compartido del proyecto, usuario
+settings_files() {
+  local proj
+  proj=$(val project_dir); [ -z "$proj" ] && proj="$dir"
+  printf '%s\n' "/Library/Application Support/ClaudeCode/managed-settings.json" "/etc/claude-code/managed-settings.json" \
+    "$proj/.claude/settings.local.json" "$proj/.claude/settings.json" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+}
+if show context && [ "$cfg_context" = compact ] && [ "${ctx_size:-0}" -gt 0 ] 2>/dev/null; then
+  window=$(window_tokens "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}")
+  if [ -z "$window" ]; then
+    model_id=$(nested model id); model_id="${model_id%%\[*}"
+    files=()
+    while IFS= read -r f; do [ -f "$f" ] && files+=("$f"); done <<< "$(settings_files)"
+    per_model=""; global=""
+    # un solo awk para todos los archivos: separa el bloque modelSettings contando llaves, toma ahí la
+    # ventana del modelo y fuera de él la clave global; gana el primer archivo que tenga cada una
+    [ "${#files[@]}" -gt 0 ] && IFS='|' read -r per_model global <<< "$(awk -v id="$model_id" '
+      function acw(t) {
+        if (!match(t, /"autoCompactWindow"[ ]*:[ ]*"?[0-9]+[kKmM]?/)) return ""
+        t = substr(t, RSTART, RLENGTH); sub(/.*:[ ]*/, "", t); gsub(/"/, "", t); return t
+      }
+      function scan(   s, rest, ms, i, j, e, d, c, m) {
+        s = buf; buf = ""; rest = s; ms = ""
+        i = index(s, "\"modelSettings\"")
+        if (i && (j = index(substr(s, i), "{"))) {
+          j += i - 1; d = 0
+          for (e = j; e <= length(s); e++) {
+            c = substr(s, e, 1)
+            if (c == "{") d++
+            else if (c == "}" && --d == 0) break
+          }
+          ms = substr(s, j, e - j + 1); rest = substr(s, 1, i - 1) substr(s, e + 1)
+        }
+        if (per == "" && id != "" && (i = index(ms, "\"" id "\""))) {
+          m = substr(ms, i + length(id) + 2); per = acw(substr(m, 1, index(m, "}")))
+        }
+        if (glob == "") glob = acw(rest)
+      }
+      FNR == 1 && NR > 1 { scan() }
+      { buf = buf $0 " " }
+      END { scan(); print per "|" glob }' "${files[@]}")"
+    window=$(window_tokens "$per_model" settings)
+    [ -z "$window" ] && window=$(window_tokens "$global" settings)
+  fi
+  if [ -z "$window" ]; then
+    window=$ctx_size
+    [ "$ctx_size" -ge 1000000 ] && awk -v v="$(val version)" 'BEGIN{ n=split(v, p, "."); exit !(n>=3 && (p[1]>2 || (p[1]==2 && (p[2]>1 || (p[2]==1 && p[3]+0>=334))))) }' && window=400000
+  fi
+  [ "$window" -gt "$ctx_size" ] && window=$ctx_size
+  compact_at=$((window - 33000))
+  # tokens usados: los del payload o, si faltan, la estimación desde el porcentaje
+  tokens=$ctx_tokens
+  case "$tokens" in ""|null|*[!0-9]*) tokens=$(awk -v p="$(nested2 context_window used_percentage)" -v s="$ctx_size" 'BEGIN{ if (p != "" && p != "null") printf "%.0f", p*s/100 }') ;; esac
+  if [ -n "$tokens" ]; then
+    ctx_pct=$(awk -v t="$tokens" -v c="$compact_at" 'BEGIN{ printf "%.0f", t*100/c }')
+  else
+    compact_at=""
+  fi
+fi
 
 # datos de la sesión: costo estimado, duración y líneas cambiadas
 cost_usd=$(nested cost total_cost_usd)
@@ -267,10 +350,10 @@ render_chain() {
 
 # segmento con barra: "Nombre ▒░░░░░░░ N%" y tiempo hasta el reset con el reloj de arena de p10k
 bar_seg() {
-  local pct="$1" name="$2" time="$3" width="$4"
+  local pct="$1" name="$2" time="$3" width="$4" extra="$5"
   local bar=""; [ "$cfg_bar" != none ] && bar="$(make_bar "$pct" "$width") "
   local clock=""; [ -n "$time" ] && clock=" $(ic )${time}"
-  seg "$(level_bg "$pct")" 0 "${name} ${bar}${pct}%${clock}"
+  seg "$(level_bg "$pct")" 0 "${name} ${bar}${pct}%${clock}${extra}"
 }
 
 # ancho de la terminal (Claude Code lo pasa en COLUMNS). Claude Code sangra el statusline y recorta con … lo que
@@ -329,7 +412,13 @@ add_pill() {
   pill_chain+=("$chain"); pill_w+=("$chain_w"); pill_row+=("$rows")
   [ "$row_w" -gt "$line2_w" ] && line2_w=$row_w
 }
-[ -n "$ctx_pct" ]     && bar_seg "$ctx_pct" "Context" && add_pill
+# punto de compactación junto al porcentaje: " 󰡍 367k" (sin Nerd Font, " → 367k")
+ctx_extra=""
+if [ -n "$compact_at" ]; then
+  ctx_extra=" → "; nerd && ctx_extra=" $(ic 󰡍)"
+  ctx_extra="${ctx_extra}$(( (compact_at + 500) / 1000 ))k"
+fi
+[ -n "$ctx_pct" ]     && bar_seg "$ctx_pct" "Context" "" "" "$ctx_extra" && add_pill
 [ -n "$session_pct" ] && bar_seg "$session_pct" "Today" "$session_time" && add_pill
 today_w=0; [ -n "$session_pct" ] && today_w=${pill_w[${#pill_w[@]}-1]}
 [ -n "$week_pct" ]    && bar_seg "$week_pct" "Week" "$week_time" && add_pill
