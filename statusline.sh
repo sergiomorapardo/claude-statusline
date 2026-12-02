@@ -424,12 +424,11 @@ add_pill() {
   pill_chain+=("$chain"); pill_w+=("$chain_w"); pill_row+=("$rows")
   [ "$row_w" -gt "$line2_w" ] && line2_w=$row_w
 }
-# punto de compactación en un tramo pegado al porcentaje: "󰡴 367k" (sin Nerd Font, "→ 367k")
+# tokens usados y punto de compactación en un tramo pegado al porcentaje: "󰾹 361k/367k" (sin Nerd Font, "361k/367k")
+# tokens legibles: 850, 361k, 1.2M
+fmt_tokens() { awk -v t="$1" 'BEGIN{ if (t < 1000) printf "%d", t; else if (t < 999500) printf "%dk", int(t/1000+0.5); else printf "%.1fM", t/1000000 }'; }
 ctx_extra=""
-if [ -n "$compact_at" ]; then
-  ctx_extra="→ "; nerd && ctx_extra="$(ic 󰡴)"
-  ctx_extra="${ctx_extra}$(( (compact_at + 500) / 1000 ))k"
-fi
+[ -n "$compact_at" ] && ctx_extra="$(ic 󰾹)$(fmt_tokens "$tokens")/$(fmt_tokens "$compact_at")"
 [ -n "$ctx_pct" ]     && bar_seg "$ctx_pct" "Context" "" "" "$ctx_extra" && add_pill
 [ -n "$session_pct" ] && bar_seg "$session_pct" "Today" "$session_time" && add_pill
 today_w=0; [ -n "$session_pct" ] && today_w=${pill_w[${#pill_w[@]}-1]}
