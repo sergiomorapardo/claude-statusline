@@ -291,6 +291,15 @@ R="\033[0m"
 bgc() { printf '\033[48;5;%sm' "$1"; }
 fgc() { printf '\033[38;5;%sm' "$1"; }
 # colores de estado: vivos (verde, amarillo y rojo básicos) o suaves
+# tono oscuro suave del color de nivel, para el tramo pegado a una barra (como el effort junto al modelo)
+level_dark() {
+  local p=${1:-0}
+  if [ "$cfg_colors" = soft ]; then
+    if [ "$p" -ge 80 ] 2>/dev/null; then echo 131; elif [ "$p" -ge 60 ] 2>/dev/null; then echo 137; else echo 65; fi
+  else
+    if [ "$p" -ge 80 ] 2>/dev/null; then echo 124; elif [ "$p" -ge 60 ] 2>/dev/null; then echo 136; else echo 28; fi
+  fi
+}
 tone() {
   if [ "$cfg_colors" = soft ]; then
     case "$1" in 1) echo 167 ;; 2) echo 108 ;; 3) echo 179 ;; 28) echo 65 ;; 124) echo 131 ;; 29) echo 66 ;; *) echo "$1" ;; esac
@@ -353,7 +362,10 @@ bar_seg() {
   local pct="$1" name="$2" time="$3" width="$4" extra="$5"
   local bar=""; [ "$cfg_bar" != none ] && bar="$(make_bar "$pct" "$width") "
   local clock=""; [ -n "$time" ] && clock=" $(ic )${time}"
-  seg "$(level_bg "$pct")" 0 "${name} ${bar}${pct}%${clock}${extra}"
+  seg "$(level_bg "$pct")" 0 "${name} ${bar}${pct}%${clock}"
+  # tramo extra pegado, en un tono oscuro del mismo color y letra clara
+  [ -n "$extra" ] && seg "$(level_dark "$pct")" 254 "$extra"
+  return 0
 }
 
 # ancho de la terminal (Claude Code lo pasa en COLUMNS). Claude Code sangra el statusline y recorta con … lo que
@@ -412,10 +424,10 @@ add_pill() {
   pill_chain+=("$chain"); pill_w+=("$chain_w"); pill_row+=("$rows")
   [ "$row_w" -gt "$line2_w" ] && line2_w=$row_w
 }
-# punto de compactación junto al porcentaje: " 󰡍 367k" (sin Nerd Font, " → 367k")
+# punto de compactación en un tramo pegado al porcentaje: "󰡴 367k" (sin Nerd Font, "→ 367k")
 ctx_extra=""
 if [ -n "$compact_at" ]; then
-  ctx_extra=" → "; nerd && ctx_extra=" $(ic 󰡍)"
+  ctx_extra="→ "; nerd && ctx_extra="$(ic 󰡴)"
   ctx_extra="${ctx_extra}$(( (compact_at + 500) / 1000 ))k"
 fi
 [ -n "$ctx_pct" ]     && bar_seg "$ctx_pct" "Context" "" "" "$ctx_extra" && add_pill

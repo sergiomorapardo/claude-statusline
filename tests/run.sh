@@ -87,31 +87,31 @@ echo "Context"
 proj="$work/proj"; mkdir -p "$proj/.claude"
 ctx='{"version":"2.1.334","model":{"id":"claude-opus-5-5[1m]","display_name":"Opus 5.5"},"workspace":{"current_dir":"'$proj'","project_dir":"'$proj'"},"context_window":{"total_input_tokens":361000,"context_window_size":1000000,"used_percentage":36}}'
 out=$(render "$ctx")
-contains "counts up to the default 400K window" "$out" "98% 󰡍 367k"
+contains "counts up to the default 400K window" "$out" "98% "; contains "counts up to the default 400K window (point)" "$out" "󰡴 367k"
 out=$(render "${ctx/2.1.334/2.1.300}")
-contains "before 2.1.334 the window is the whole model" "$out" "37% 󰡍 967k"
+contains "before 2.1.334 the window is the whole model" "$out" "37% "; contains "before 2.1.334 the window is the whole model (point)" "$out" "󰡴 967k"
 out=$(render "$ctx" CLAUDE_CODE_AUTO_COMPACT_WINDOW=1M)
-contains "reads CLAUDE_CODE_AUTO_COMPACT_WINDOW" "$out" "37% 󰡍 967k"
+contains "reads CLAUDE_CODE_AUTO_COMPACT_WINDOW" "$out" "37% "; contains "reads CLAUDE_CODE_AUTO_COMPACT_WINDOW (point)" "$out" "󰡴 967k"
 out=$(render "$ctx" CLAUDE_CODE_AUTO_COMPACT_WINDOW=nope)
-contains "ignores an invalid window" "$out" "98% 󰡍 367k"
+contains "ignores an invalid window" "$out" "98% "; contains "ignores an invalid window (point)" "$out" "󰡴 367k"
 printf '{\n  "autoCompactWindow": 500000,\n  "modelSettings": {\n    "claude-opus-5-5": {\n      "autoCompactWindow": 1000000\n    }\n  }\n}\n' > "$work/claude/settings.json"
 out=$(render "$ctx")
-contains "reads the window /autocompact saves for the model" "$out" "37% 󰡍 967k"
+contains "reads the window /autocompact saves for the model" "$out" "37% "; contains "reads the window /autocompact saves for the model (point)" "$out" "󰡴 967k"
 out=$(render "${ctx/claude-opus-5-5/claude-sonnet-5-5}")
-contains "falls back to autoCompactWindow" "$out" "77% 󰡍 467k"
+contains "falls back to autoCompactWindow" "$out" "77% "; contains "falls back to autoCompactWindow (point)" "$out" "󰡴 467k"
 printf '{"autoCompactWindow":"300k"}' > "$proj/.claude/settings.local.json"
 out=$(render "${ctx/claude-opus-5-5/claude-sonnet-5-5}")
-contains "project settings beat user settings" "$out" "135% 󰡍 267k"
+contains "project settings beat user settings" "$out" "135% "; contains "project settings beat user settings (point)" "$out" "󰡴 267k"
 rm -f "$work/claude/settings.json" "$proj/.claude/settings.local.json"
 out=$(render '{"model":{"id":"claude-sonnet-4-6"},"context_window":{"total_input_tokens":100000,"context_window_size":200000}}')
-contains "200K models compact at ~167K" "$out" "60% 󰡍 167k"
+contains "200K models compact at ~167K" "$out" "60% "; contains "200K models compact at ~167K (point)" "$out" "󰡴 167k"
 out=$(render "$ctx" CLAUDE_STATUSLINE_CONTEXT=window)
 contains "window mode keeps used_percentage" "$out" "36%"
 absent "window mode hides the compaction point" "$out" "367k"
 out=$(render "$ctx" CLAUDE_STATUSLINE_ICONS=none)
-contains "arrow without a Nerd Font" "$out" "98% → 367k"
+contains "arrow without a Nerd Font" "$out" "98% "; contains "arrow without a Nerd Font (point)" "$out" "→ 367k"
 out=$(render "$payload")
-absent "no window size, no compaction point" "$out" "󰡍"
+absent "no window size, no compaction point" "$out" "󰡴"
 
 echo "Install"
 # install <carpeta> [flags]: instala desde este checkout, sin preguntas
