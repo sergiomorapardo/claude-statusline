@@ -276,6 +276,8 @@ if [ "$wizard" -eq 1 ]; then
         mark="[ ]"; case "$current" in *" $s "*) mark="[x]" ;; esac
         printf '%2s %s %s\n' "$i" "$mark" "$s"; i=$((i + 1))
       done
+      # el último número válido sale de la lista, así no se desfasa al agregar segmentos
+      last=$((i - 1))
       restart=0
       while :; do
         printf '\nNumbers to show or hide, separated by spaces (Enter to keep them as they are): '
@@ -283,7 +285,7 @@ if [ "$wizard" -eq 1 ]; then
         case "$reply" in q|Q) printf '\nNothing was changed.\n'; exit 0 ;; r|R) restart=1; break ;; esac
         ok=1
         for n in $reply; do
-          case "$n" in *[!0-9]*|"") ok=0 ;; *) [ "$n" -ge 1 ] && [ "$n" -le 13 ] || ok=0 ;; esac
+          case "$n" in *[!0-9]*|"") ok=0 ;; *) [ "$n" -ge 1 ] && [ "$n" -le "$last" ] || ok=0 ;; esac
         done
         [ "$ok" -eq 1 ] && break
       done
