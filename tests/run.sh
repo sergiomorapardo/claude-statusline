@@ -163,6 +163,49 @@ else
   fail "works with python3 when jq is missing" "$(cat "$work/install.log")"
 fi
 
+# asistente en una pseudo-terminal: responde cada pregunta en orden y oculta el último segmento (cache)
+wizard() {
+  local dir=$1; shift
+  python3 - "$sh_bin" "$root/install.sh" "$dir" "$@" <<'PY' >"$work/wizard.log" 2>&1
+import os, pty, select, sys, time
+sh, script, cfg, answers = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ["CLAUDE_CONFIG_DIR"] = cfg
+    os.execvp(sh, [sh, script, "--configure"])
+out, sent, deadline = b"", 0, time.time() + 30
+while time.time() < deadline:
+    if select.select([fd], [], [], 0.5)[0]:
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out += chunk
+    # una respuesta por cada pregunta nueva que aparece
+    prompts = out.count(b"Choice [") + out.count(b"Numbers to show")
+    while sent < prompts and sent < len(answers):
+        os.write(fd, answers[sent].encode() + b"\n"); sent += 1
+    if prompts > len(answers):
+        break
+sys.stdout.write(out.decode("utf-8", "replace"))
+try:
+    os.kill(pid, 9)
+except OSError:
+    pass
+_, status = os.waitpid(pid, 0)
+sys.exit(0 if os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0 else 1)
+PY
+}
+dir="$work/i7"; mkdir -p "$dir"
+# iconos, preset, personalizar, puntas, diseño, barras, colores, relleno, contexto, segmentos y guardar
+if wizard "$dir" y 1 y 1 1 1 1 1 1 14 y && grep -qx 'segments=project,rename,branch,pr,model,effort,context,today,week,time,tasks,lines,cost' "$dir/statusline.conf"; then
+  pass "the wizard can toggle the last segment"
+else
+  fail "the wizard can toggle the last segment" "$(tail -c 400 "$work/wizard.log" | strip | tr '\n' ' ')"
+fi
+
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]
