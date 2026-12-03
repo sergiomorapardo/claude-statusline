@@ -13,7 +13,7 @@ A Powerlevel10k-style statusline for [Claude Code](https://code.claude.com): rou
 | 1 | PR | Open pull request of the branch: `✔` approved, `●` pending, `✘` changes requested, `✎` draft. |
 | 1 | `/rename` | Reminder to name the session. It disappears once you run `/rename`. |
 | 1 | Model · Effort | Model of the session, colored by family, and the reasoning effort. `󱐋` marks fast mode. |
-| 2 | Context | Context window used. |
+| 2 | Context | Context used up to the auto-compact point. Next to the percentage, it shows tokens used out of that point (for example, `98% 361k/367k`). With `--context window`, the share of the whole context window. |
 | 2 | Today | 5-hour usage limit and time until it resets. |
 | 2 | Week | 7-day usage limit and time until it resets. |
 | 3 | Time | Session duration. |
@@ -49,8 +49,13 @@ Every option can be changed on top of a preset. Two examples:
 | `--bar` | `shade` (`▒░`), `line` (`━─`), `block` (`■□`), `none` | `shade` |
 | `--colors` | `vivid`, `soft` | `vivid` |
 | `--gap` | `line` (`───` between pills), `none` | `line` |
+| `--context` | `compact` (Context counts up to the auto-compact point), `window` (the whole context window) | `compact` |
 
 The installer saves your choices to `~/.claude/statusline.conf`, one `key=value` per line. The statusline reads that file and never runs it as code. Options you do not set come from the preset.
+
+### Auto-compact point
+
+Claude Code compacts the conversation about 33K tokens before its [auto-compact window](https://code.claude.com/docs/en/model-config). Since version 2.1.334 that window defaults to 400K on models with a 1M context, so compaction runs at about 367K tokens, while the payload's `used_percentage` still counts against the full 1M. The Context pill reads the window from, in order: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, the window `/autocompact` saves for the model (`modelSettings.<model>.autoCompactWindow`), `autoCompactWindow` in the managed, project, or user `settings.json`, and otherwise the default. The `--autocompact` launch flag does not reach the statusline, so with it the point shown can be wrong.
 
 ## Requirements
 

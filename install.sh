@@ -39,19 +39,20 @@ Style (saved to statusline.conf; options you leave out keep their saved value):
   --bar      shade | line | block | none
   --colors   vivid | soft
   --gap      line | none
+  --context  compact (Context counts up to the auto-compact point) | window (the whole context window)
 EOF
 }
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 # valores permitidos de cada opción de estilo
-KEYS="preset icons style layout segments bar colors gap"
+KEYS="preset icons style layout segments bar colors gap context"
 SEGMENTS="project rename branch pr model effort context today week time tasks lines cost cache"
 allowed() {
   case "$1" in
     preset) echo "p10k classic" ;;  icons) echo "nerd none" ;;       style) echo "round angled flat" ;;
     layout) echo "full compact" ;;  bar) echo "shade line block none" ;; colors) echo "vivid soft" ;;
-    gap) echo "line none" ;;
+    gap) echo "line none" ;;        context) echo "compact window" ;;
   esac
 }
 valid() {
@@ -79,7 +80,7 @@ while [ $# -gt 0 ]; do
     --no-wizard) no_wizard=1 ;;
     --no-task-tools) task_tools=0 ;;
     -h|--help) usage; exit 0 ;;
-    --preset|--icons|--style|--layout|--segments|--bar|--colors|--gap)
+    --preset|--icons|--style|--layout|--segments|--bar|--colors|--gap|--context)
       key=${arg#--}
       if [ -z "$value" ]; then
         [ $# -ge 2 ] || fail "$arg needs a value. Run with --help to see the options."
@@ -182,7 +183,7 @@ if [ "$wizard" -eq 1 ]; then
     case "$cols" in ""|*[!0-9]*|0) cols=${COLUMNS:-100} ;; esac
   }
   now=$(date +%s)
-  demo='{"model":{"display_name":"Opus 5.5"},"workspace":{"current_dir":"/demo/my-project"},"pr":{"number":42,"review_state":"approved"},"effort":{"level":"high"},"cost":{"total_cost_usd":3.72,"total_duration_ms":4980000,"total_lines_added":248,"total_lines_removed":61},"context_window":{"used_percentage":35},"prompt_cache":{"hit_ratio":0.91,"warm":true},"rate_limits":{"five_hour":{"used_percentage":43,"resets_at":'$((now + 8040))'},"seven_day":{"used_percentage":67,"resets_at":'$((now + 280000))'}}}'
+  demo='{"model":{"display_name":"Opus 5.5"},"workspace":{"current_dir":"/demo/my-project"},"pr":{"number":42,"review_state":"approved"},"effort":{"level":"high"},"cost":{"total_cost_usd":3.72,"total_duration_ms":4980000,"total_lines_added":248,"total_lines_removed":61},"version":"2.1.334","context_window":{"total_input_tokens":128000,"context_window_size":1000000,"used_percentage":13},"prompt_cache":{"hit_ratio":0.91,"warm":true},"rate_limits":{"five_hour":{"used_percentage":43,"resets_at":'$((now + 8040))'},"seven_day":{"used_percentage":67,"resets_at":'$((now + 280000))'}}}'
 
   # dibuja la statusline de ejemplo con el estilo elegido hasta ahora y, opcionalmente, una opción más
   preview() {
@@ -261,6 +262,7 @@ if [ "$wizard" -eq 1 ]; then
       if [ "$w_layout" != compact ] && { [ -n "$w_layout" ] || [ "$w_preset" != classic ]; }; then
         choose gap "Fill the space between pills" "line:With a line" "none:Empty" || continue
       fi
+      choose context "Context bar" "compact:Up to the auto-compact point, which it shows next to the percentage" "window:The whole context window" || continue
 
       # segmentos: se ocultan escribiendo sus números
       header "Segments"
